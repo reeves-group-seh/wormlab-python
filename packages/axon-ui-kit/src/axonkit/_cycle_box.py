@@ -31,6 +31,7 @@ class CycleBox[T](axon.Widget):
     _options: list[T]
     _idx: int
     _format: Callable[[T], str]
+    _wrap: bool
 
     def __init__(
         self,
@@ -48,6 +49,7 @@ class CycleBox[T](axon.Widget):
         input_obj_id: str | None = None,
         buttons_class_id: str | None = None,
         buttons_obj_id: str | None = None,
+        wrap: bool = True,
     ) -> None:
         """
         ...
@@ -68,6 +70,7 @@ class CycleBox[T](axon.Widget):
         self._options = options
         self._idx = options.index(value.value)
         self._format = format
+        self._wrap = wrap
 
         # calculate
         input_width = rect.width - ((2 * rect.height) + (2 * self._PADDING))
@@ -114,10 +117,12 @@ class CycleBox[T](axon.Widget):
         # compute new idx and update value
         new_idx = self._idx - 1
         if new_idx < 0:
-            new_idx = len(self._options) - 1
+            new_idx = len(self._options) - 1 if self._wrap else 0
         self._value.value = self._options[new_idx]
 
     def _next(self) -> None:
         # compute new idx and update value
-        new_idx = (self._idx + 1) % len(self._options)
+        new_idx = self._idx + 1
+        if new_idx >= len(self._options):
+            new_idx = 0 if self._wrap else len(self._options) - 1
         self._value.value = self._options[new_idx]
