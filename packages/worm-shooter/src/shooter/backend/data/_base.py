@@ -43,7 +43,7 @@ class DataRow:
     room_humidity: float
 
     # general fire data
-    fire_duration: float | None
+    fire_duration: int | None
 
     # data fire data
     data_fire_radius_color: RadiusColor | None

@@ -4,8 +4,7 @@ from typing import TYPE_CHECKING, cast
 
 # local
 import axon
-from shooter.backend.arduino import ArduinoAction, ArduinoBackend
-from shooter.types import CenterPlan, FilterNumber, LaserFire, RadiusColor
+from shooter.types import CenterPlan, FilterNumber, LaserFire, MoveSpeed, RadiusColor
 
 # type-check only imports
 if TYPE_CHECKING:
@@ -14,10 +13,9 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True)
 class HomeState:
-    arduino_status: axon.Atom[ArduinoAction]
-    fire_duration: axon.Atom[float]
-    step_duration: axon.Atom[float]
-    move_speed: axon.Atom[float]
+    fire_duration: axon.Atom[int]
+    steps_per_move: axon.Atom[int]
+    move_speed: axon.Atom[MoveSpeed]
     grid_size: axon.Atom[int]
     marker_pos: axon.Atom[tuple[int, int]]
     contrast: axon.Atom[float]
@@ -43,7 +41,6 @@ class HomeState:
     def new(
         cfg: AppConfig,
         app_state: AppState,
-        arduino: ArduinoBackend,
     ) -> HomeState:
         # cast types
         room_temp = cast(axon.Atom[float], app_state.room_temp)
@@ -51,9 +48,8 @@ class HomeState:
 
         # create
         s = HomeState(
-            arduino_status=arduino.action(),
             fire_duration=axon.Atom(cfg.DEFAULT_FIRE_DURATION),
-            step_duration=axon.Atom(cfg.DEFAULT_MOVE_DURATION),
+            steps_per_move=axon.Atom(cfg.DEFAULT_STEPS_PER_MOVE),
             move_speed=axon.Atom(cfg.DEFAULT_MOVE_SPEED),
             grid_size=axon.Atom(cfg.DEFAULT_GRID_SIZE),
             marker_pos=axon.Atom(cfg.DEFAULT_MARKER_POS),

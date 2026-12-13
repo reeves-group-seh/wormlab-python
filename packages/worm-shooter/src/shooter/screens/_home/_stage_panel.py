@@ -9,6 +9,7 @@ import pygame_gui
 import axon
 import axonkit
 from shooter.components import PanelHeading
+from shooter.types import MoveSpeed
 
 # relative
 from ._layout import HomeLayout
@@ -37,6 +38,18 @@ class StagePanel(axon.Widget):
         # convert rect
         rect = axon.as_rect(rect)
 
+        def parse_steps_per_move(text: str) -> int:
+            steps = int(text)
+            if not cfg.MIN_STEPS_PER_MOVE <= steps <= cfg.MAX_STEPS_PER_MOVE:
+                raise ValueError(f"steps per move out of range: {steps}")
+            return steps
+
+        def parse_fire_duration(text: str) -> int:
+            duration = int(text)
+            if not cfg.MIN_FIRE_DURATION <= duration <= cfg.MAX_FIRE_DURATION:
+                raise ValueError(f"fire duration out of range: {duration}")
+            return duration
+
         # width
         content_w = rect.w - (2 * lt.border_pad)
         column_w = (content_w - lt.column_pad_x) // 2
@@ -58,33 +71,33 @@ class StagePanel(axon.Widget):
         )
 
         # left column
-        md_label = axonkit.Label(
+        spm_label = axonkit.Label(
             manager=manager,
             container=panel.content,
             rect=(lt.border_pad, lt.border_label_pad_y, column_w, lt.label_h),
-            text="Move Duration (ms)",
+            text="Steps per Move",
             anchors={"top": "top", "top_target": heading.element},
         )
         axonkit.SpinBox(
             manager=manager,
             container=panel.content,
             rect=(lt.border_pad, lt.label_input_pad_y, column_w, lt.input_h),
-            value=state.step_duration,
-            inc=lambda x: min(cfg.MAX_MOVE_DURATION, x + cfg.MOVE_DURATION_STEP),
-            dec=lambda x: max(cfg.MIN_MOVE_DURATION, x - cfg.MOVE_DURATION_STEP),
-            parse=float,
-            anchors={"top": "top", "top_target": md_label.element},
+            value=state.steps_per_move,
+            inc=lambda x: min(cfg.MAX_STEPS_PER_MOVE, x + cfg.STEPS_PER_MOVE_STEP),
+            dec=lambda x: max(cfg.MIN_STEPS_PER_MOVE, x - cfg.STEPS_PER_MOVE_STEP),
+            parse=parse_steps_per_move,
+            anchors={"top": "top", "top_target": spm_label.element},
         )
         ms_input_rect = pygame.Rect(0, 0, column_w, lt.input_h)
         ms_input_rect.bottomleft = (lt.border_pad, -lt.border_pad)
-        ms_input = axonkit.SpinBox(
+        ms_input = axonkit.CycleBox(
             manager=manager,
             container=panel.content,
             rect=ms_input_rect,
             value=state.move_speed,
-            inc=lambda x: min(cfg.MAX_MOVE_SPEED, x + cfg.MOVE_SPEED_STEP),
-            dec=lambda x: max(cfg.MIN_MOVE_SPEED, x - cfg.MOVE_SPEED_STEP),
-            parse=float,
+            options=list(MoveSpeed),
+            format=lambda x: str(x.value),
+            wrap=False,
             anchors={"bottom": "bottom"},
         )
         ms_label_rect = pygame.Rect(0, 0, column_w, lt.label_h)
@@ -116,7 +129,7 @@ class StagePanel(axon.Widget):
             value=state.fire_duration,
             inc=lambda x: min(cfg.MAX_FIRE_DURATION, x + cfg.FIRE_DURATION_STEP),
             dec=lambda x: max(cfg.MIN_FIRE_DURATION, x - cfg.FIRE_DURATION_STEP),
-            parse=float,
+            parse=parse_fire_duration,
             anchors={"top": "top", "top_target": fd_label.element, "right": "right"},
         )
         gs_input_rect = pygame.Rect(0, 0, column_w, lt.input_h)

@@ -96,20 +96,14 @@ class FeedPanel(axon.Widget):
         re-aims it, and a click too far to plan cancels it.
         """
 
-        # speed and duration are whatever the stage controls currently say, so
-        # a command covers this much of the plane
+        # plan the journey. steps per move is whatever the stage controls
+        # currently say, and the plan holds on to it
         cfg = self._ctx.cfg
-        px_per_command = (
-            self._state.move_speed.value
-            * (self._state.step_duration.value / 1000.0)
-            * cfg.PX_PER_STEP
-        )
-
-        # plan the journey
         self._state.centering.value = center_plan(
             pos,
             target=target,
-            px_per_command=px_per_command,
+            steps=self._state.steps_per_move.value,
+            px_per_step=cfg.PX_PER_STEP,
             invert_x=cfg.CENTER_INVERT_X,
             invert_y=cfg.CENTER_INVERT_Y,
             max_commands=cfg.MAX_CENTER_COMMANDS,

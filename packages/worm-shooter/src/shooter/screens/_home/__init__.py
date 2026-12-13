@@ -1,4 +1,5 @@
 # std
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 
 # extern
@@ -8,13 +9,15 @@ import pygame_gui
 # local
 import axon
 import axonkit
+from shooter.backend.arduino import MotorState
 from shooter.screens import ScreenId
 from shooter.types import (
     KeyMapAction,
     LaserFire,
     LaserLockPhase,
-    StepDirection,
     WormBehavior,
+    XDirection,
+    YDirection,
     laser_lock,
 )
 
@@ -40,14 +43,14 @@ __all__ = ["HomeScreen"]
 
 _CANCELS_CENTERING: frozenset[KeyMapAction] = frozenset(
     {
-        KeyMapAction.STEP_LEFT,
-        KeyMapAction.STEP_RIGHT,
-        KeyMapAction.STEP_UP,
-        KeyMapAction.STEP_DOWN,
         KeyMapAction.MOVE_LEFT,
         KeyMapAction.MOVE_RIGHT,
         KeyMapAction.MOVE_UP,
         KeyMapAction.MOVE_DOWN,
+        KeyMapAction.JOG_LEFT,
+        KeyMapAction.JOG_RIGHT,
+        KeyMapAction.JOG_UP,
+        KeyMapAction.JOG_DOWN,
         KeyMapAction.FIRE,
         KeyMapAction.DESTROY,
         KeyMapAction.GRID,
@@ -60,18 +63,48 @@ spot. Escape cancels too, and is handled separately as it is not in the keymap.
 """
 
 
+@dataclass(frozen=True, kw_only=True)
+class _FireRequest:
+    """
+    A fire the user asked for that has not been sent to the arduino yet.
+    """
+
+    duration: int
+    """
+    Time in milliseconds to fire for.
+    """
+
+    destroy: bool
+    """
+    Whether this is a destroy-fire, which needs no worm response.
+    """
+
+
 class HomeScreen(axon.Screen[ScreenId]):
     # instance vars
     _ctx: AppContext
     _state: HomeState
 
+    _jogging: bool
+    """
+    Whether the last movement sent from the keyboard was a jog that has not been
+    stopped, so that releasing its key does not stop a move that replaced it.
+    """
+
+    _fire_request: _FireRequest | None
+    """
+    The fire waiting for the laser to be free, if any. No movement is sent while
+    one is waiting, as it could keep the laser busy and delay the fire further.
+    """
+
     def __init__(self, ctx: AppContext) -> None:
         # instance vars
         self._ctx = ctx
+        self._jogging = False
+        self._fire_request = None
         self._state = HomeState.new(
             ctx.cfg,
             ctx.state,
-            ctx.arduino,
         )
 
         # create
@@ -88,78 +121,45 @@ class HomeScreen(axon.Screen[ScreenId]):
 
             # the user takes the stage back off an in-progress centering
             # sequence. dropping the plan is enough to stop it: at most one of
-            # its commands is outstanding, and whatever this key does next
-            # replaces it
+            # its commands is outstanding, and that one runs to its end
             if event.key == pygame.K_ESCAPE or action in _CANCELS_CENTERING:
                 self._state.centering.value = None
 
             match action:
-                case KeyMapAction.STEP_LEFT:
-                    self._ctx.arduino.step_left(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
-                case KeyMapAction.STEP_RIGHT:
-                    self._ctx.arduino.step_right(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
-                case KeyMapAction.STEP_UP:
-                    self._ctx.arduino.step_up(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
-                case KeyMapAction.STEP_DOWN:
-                    self._ctx.arduino.step_down(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
                 case KeyMapAction.MOVE_LEFT:
-                    self._ctx.arduino.move_left(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
+                    self._move(XDirection.LEFT, YDirection.NONE)
                 case KeyMapAction.MOVE_RIGHT:
-                    self._ctx.arduino.move_right(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
+                    self._move(XDirection.RIGHT, YDirection.NONE)
                 case KeyMapAction.MOVE_UP:
-                    self._ctx.arduino.move_up(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
+                    self._move(XDirection.NONE, YDirection.UP)
                 case KeyMapAction.MOVE_DOWN:
-                    self._ctx.arduino.move_down(
-                        self._state.move_speed.value,
-                        self._state.step_duration.value,
-                    )
+                    self._move(XDirection.NONE, YDirection.DOWN)
+                case KeyMapAction.JOG_LEFT:
+                    self._jog(XDirection.LEFT, YDirection.NONE)
+                case KeyMapAction.JOG_RIGHT:
+                    self._jog(XDirection.RIGHT, YDirection.NONE)
+                case KeyMapAction.JOG_UP:
+                    self._jog(XDirection.NONE, YDirection.UP)
+                case KeyMapAction.JOG_DOWN:
+                    self._jog(XDirection.NONE, YDirection.DOWN)
                 case KeyMapAction.FIRE:
                     if self._laser_unlocked():
-                        fire = LaserFire(duration=self._state.fire_duration.value)
-                        self._ctx.arduino.fire(fire.duration)
-                        self._state.num_fires.value += 1
-                        self._state.last_fire.value = fire
-                        self._state.lock_fire.value = fire
-                        self._state.data_needed.value = True
+                        self._request_fire(
+                            _FireRequest(
+                                duration=self._state.fire_duration.value,
+                                destroy=False,
+                            )
+                        )
                 case KeyMapAction.DESTROY:
                     if not self._state.data_needed.value:
-                        fire = LaserFire(duration=self._ctx.cfg.DESTROY_FIRE_DURATION)
-                        self._ctx.arduino.fire(fire.duration)
-                        self._ctx.data.add_destroy_fire(
-                            fire,
-                            room_temp=self._state.room_temp.value,
-                            room_humidity=self._state.room_humidity.value,
+                        self._request_fire(
+                            _FireRequest(
+                                duration=self._ctx.cfg.DESTROY_FIRE_DURATION,
+                                destroy=True,
+                            )
                         )
                 case KeyMapAction.GRID:
                     ...
-                    # if self._laser_unlocked():
-                    #     self._ctx.arduino.grid(
-                    #         self._state.grid_size.value,
-                    #         self._state.move_speed.value,
-                    #         self._state.step_duration.value,
-                    #         self._state.fire_duration.value,
-                    #     )
                 case KeyMapAction.SKIP_DATA:
                     if self._state.last_fire.value and self._state.data_needed.value:
                         self._ctx.data.add_skipped_fire(
@@ -213,20 +213,108 @@ class HomeScreen(axon.Screen[ScreenId]):
         if event.type == pygame.KEYUP and not self._is_typing():
             action = self._ctx.cfg.KEYMAP.get(event.key)
             match action:
-                case KeyMapAction.MOVE_LEFT:
-                    self._ctx.arduino.stop()
-                case KeyMapAction.MOVE_RIGHT:
-                    self._ctx.arduino.stop()
-                case KeyMapAction.MOVE_UP:
-                    self._ctx.arduino.stop()
-                case KeyMapAction.MOVE_DOWN:
-                    self._ctx.arduino.stop()
+                case (
+                    KeyMapAction.JOG_LEFT
+                    | KeyMapAction.JOG_RIGHT
+                    | KeyMapAction.JOG_UP
+                    | KeyMapAction.JOG_DOWN
+                ):
+                    self._stop_jog()
 
         return None
 
     @override
     def on_update(self, dt: float) -> None:
+        self._drive_fire()
         self._drive_centering()
+
+    def _request_fire(self, request: _FireRequest) -> None:
+        """
+        Fire as soon as the laser is free, which may be right away. Ignored if
+        another fire is already waiting.
+        """
+        if self._fire_request is not None:
+            return
+
+        self._fire_request = request
+        self._drive_fire()
+
+        # some backends count the motor as keeping the laser busy, so a jog that
+        # is still held would make the fire wait forever
+        if self._fire_request is not None:
+            self._stop_jog()
+
+    def _drive_fire(self) -> None:
+        """
+        Send the waiting fire, if there is one and the laser is free. It is only
+        recorded here, so its time is when it was sent, not when it was asked
+        for.
+        """
+        request = self._fire_request
+        if request is None or self._ctx.arduino.laser_busy():
+            return
+
+        self._fire_request = None
+        fire = LaserFire(duration=request.duration)
+        self._ctx.arduino.fire(fire.duration)
+        if request.destroy:
+            self._ctx.data.add_destroy_fire(
+                fire,
+                room_temp=self._state.room_temp.value,
+                room_humidity=self._state.room_humidity.value,
+            )
+        else:
+            self._state.num_fires.value += 1
+            self._state.last_fire.value = fire
+            self._state.lock_fire.value = fire
+            self._state.data_needed.value = True
+
+    def _move(self, xdir: XDirection, ydir: YDirection) -> None:
+        """
+        Send a bounded move, unless a fire is waiting or the motor is busy with
+        anything but a jog.
+        """
+        if self._fire_request is not None:
+            # TODO: warn the user that the move was not sent
+            return
+
+        arduino = self._ctx.arduino
+        jogging = arduino.motor_state().value is MotorState.JOGGING
+        if arduino.motor_busy() and not jogging:
+            # TODO: warn the user that the move was not sent
+            return
+
+        self._jogging = False
+        arduino.move(
+            xdir,
+            ydir,
+            self._state.steps_per_move.value,
+            self._state.move_speed.value,
+        )
+
+    def _jog(self, xdir: XDirection, ydir: YDirection) -> None:
+        """
+        Start a jog, unless a fire is waiting or a bounded move is executing.
+        """
+        if self._fire_request is not None:
+            # TODO: warn the user that the jog was not sent
+            return
+
+        arduino = self._ctx.arduino
+        if arduino.motor_state().value is MotorState.MOVING:
+            # TODO: warn the user that the jog was not sent
+            return
+
+        self._jogging = True
+        arduino.jog(xdir, ydir, self._state.move_speed.value)
+
+    def _stop_jog(self) -> None:
+        """
+        Stop the jog started by `_jog`, if it is still the current movement.
+        """
+        if self._jogging:
+            self._jogging = False
+            self._ctx.arduino.stop_motor()
 
     def _drive_centering(self) -> None:
         """
@@ -241,24 +329,19 @@ class HomeScreen(axon.Screen[ScreenId]):
         if plan is None:
             return
 
-        # wait for the stage: a command that is pending, queued, or in flight
-        # all read as busy, so this cannot run ahead of it
+        # a waiting fire goes first
+        if self._fire_request is not None:
+            return
+
+        # wait for the stage and the laser, so the stage never moves during a
+        # fire. a command that is pending, queued, or in flight all read as
+        # busy, so this cannot run ahead of it
         if self._ctx.arduino.busy():
             return
 
         # take the next move, keeping the rest for later frames
-        direction, rest = plan.pop()
-        speed = self._state.move_speed.value
-        duration = self._state.step_duration.value
-        match direction:
-            case StepDirection.LEFT:
-                self._ctx.arduino.step_left(speed, duration)
-            case StepDirection.RIGHT:
-                self._ctx.arduino.step_right(speed, duration)
-            case StepDirection.UP:
-                self._ctx.arduino.step_up(speed, duration)
-            case StepDirection.DOWN:
-                self._ctx.arduino.step_down(speed, duration)
+        (xdir, ydir), rest = plan.pop()
+        self._ctx.arduino.move(xdir, ydir, plan.steps, self._state.move_speed.value)
         self._state.centering.value = rest
 
     def _laser_unlocked(self) -> bool:

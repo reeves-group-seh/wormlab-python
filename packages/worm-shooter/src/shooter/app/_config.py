@@ -9,7 +9,7 @@ from pygame_gui import PackageResource
 
 # local
 import shooter.resources
-from shooter.types import FilterNumber, KeyMapAction, RadiusColor
+from shooter.types import FilterNumber, KeyMapAction, MoveSpeed, RadiusColor
 
 
 @dataclass(kw_only=True)
@@ -57,16 +57,16 @@ class AppConfig:
 
     KEYMAP: dict[int, KeyMapAction] = dataclasses.field(
         default_factory=lambda: {
-            # steps
-            pygame.K_h: KeyMapAction.STEP_LEFT,
-            pygame.K_k: KeyMapAction.STEP_RIGHT,
-            pygame.K_u: KeyMapAction.STEP_UP,
-            pygame.K_j: KeyMapAction.STEP_DOWN,
-            # movement
-            pygame.K_LEFT: KeyMapAction.MOVE_LEFT,
-            pygame.K_RIGHT: KeyMapAction.MOVE_RIGHT,
-            pygame.K_UP: KeyMapAction.MOVE_UP,
-            pygame.K_DOWN: KeyMapAction.MOVE_DOWN,
+            # moving
+            pygame.K_h: KeyMapAction.MOVE_LEFT,
+            pygame.K_k: KeyMapAction.MOVE_RIGHT,
+            pygame.K_u: KeyMapAction.MOVE_UP,
+            pygame.K_j: KeyMapAction.MOVE_DOWN,
+            # jogging
+            pygame.K_LEFT: KeyMapAction.JOG_LEFT,
+            pygame.K_RIGHT: KeyMapAction.JOG_RIGHT,
+            pygame.K_UP: KeyMapAction.JOG_UP,
+            pygame.K_DOWN: KeyMapAction.JOG_DOWN,
             # contrast
             pygame.K_LEFTBRACKET: KeyMapAction.CONTRAST_DEC,
             pygame.K_RIGHTBRACKET: KeyMapAction.CONTRAST_INC,
@@ -140,73 +140,58 @@ class AppConfig:
 
     # movement speed
 
-    DEFAULT_MOVE_SPEED: float = 100.0
+    DEFAULT_MOVE_SPEED: MoveSpeed = MoveSpeed.SPS_100
     """
-    Default stage movement speed in steps per second.
-    """
-
-    MIN_MOVE_SPEED: float = 10.0
-    """
-    Minimum stage movement speed in steps per second.
+    Default stage movement speed.
     """
 
-    MAX_MOVE_SPEED: float = 1000.0
+    # steps per move
+
+    DEFAULT_STEPS_PER_MOVE: int = 10
     """
-    Maximum stage movement speed in steps per second.
+    Default number of motor steps in one stage movement command.
     """
 
-    MOVE_SPEED_STEP: float = 10.0
+    MIN_STEPS_PER_MOVE: int = 1
     """
-    Value to increment and decrement movement speed by in steps per second.
-    """
-
-    # move duration
-
-    DEFAULT_MOVE_DURATION: float = 100.0
-    """
-    Default duration of stage movement commands in milliseconds.
+    Minimum number of motor steps in one stage movement command.
     """
 
-    MIN_MOVE_DURATION: float = 1.0
+    MAX_STEPS_PER_MOVE: int = 500
     """
-    Mimimum duration of stage movement commands in milliseconds.
-    """
-
-    MAX_MOVE_DURATION: float = 5000.0
-    """
-    Maximum duration of stage movement commands in milliseconds.
+    Maximum number of motor steps in one stage movement command.
     """
 
-    MOVE_DURATION_STEP: float = 10.0
+    STEPS_PER_MOVE_STEP: int = 1
     """
-    Value to increment and decrement duration of movement commands by in
-    milliseconds.
+    Value to increment and decrement the steps per move by.
     """
 
     # fire duration
 
-    DEFAULT_FIRE_DURATION: float = 500.0
+    DEFAULT_FIRE_DURATION: int = 500
     """
     Default duration of laser fire commands in milliseconds.
     """
 
-    MIN_FIRE_DURATION: float = 1.0
+    MIN_FIRE_DURATION: int = 1
     """
     Mimimum duration of laser fire commands in milliseconds.
     """
 
-    MAX_FIRE_DURATION: float = 10000.0
+    MAX_FIRE_DURATION: int = 5000
     """
-    Maximum duration of laser fire commands in milliseconds.
+    Maximum duration of laser fire commands in milliseconds. The arduino
+    refuses longer fires, so this must not exceed the firmware's limit.
     """
 
-    FIRE_DURATION_STEP: float = 10.0
+    FIRE_DURATION_STEP: int = 10
     """
     Value to increment and decrement duration of laser fire commands by in
     milliseconds.
     """
 
-    DESTROY_FIRE_DURATION: float = 200.0
+    DESTROY_FIRE_DURATION: int = 200
     """
     Duration of fire command when using "destroy".
     """
@@ -222,21 +207,23 @@ class AppConfig:
 
     CENTER_INVERT_X: bool = True
     """
-    Flip the x direction of click-to-center. The default assumes stepping the
+    Flip the x direction of click-to-center. The default assumes moving the
     stage left moves the image left.
     """
 
     CENTER_INVERT_Y: bool = True
     """
-    Flip the y direction of click-to-center. The default assumes stepping the
+    Flip the y direction of click-to-center. The default assumes moving the
     stage up moves the image up.
     """
 
     MAX_CENTER_COMMANDS: int = 200
     """
-    Refuse a click-to-center journey longer than this many commands. A guard
-    against a mis-set `PX_PER_STEP` sending the stage on a very long trip; at
-    the default move duration this is a little under half a minute of travel.
+    Refuse a click-to-center journey longer than this many commands, where a
+    diagonal command counts once. A guard against a mis-set `PX_PER_STEP`
+    sending the stage on a very long trip; at the default speed and steps per
+    move this is a little under half a minute of travel, or up to twice that on
+    a backend that moves one axis at a time.
     """
 
     # grid size
