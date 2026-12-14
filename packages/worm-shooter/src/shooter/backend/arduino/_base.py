@@ -3,7 +3,7 @@ import enum
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, Flag
 from functools import cached_property
 
 # local
@@ -47,6 +47,65 @@ class LaserState(Enum):
     FIRING = "F"
     """
     Switched on.
+    """
+
+
+class StageLimit(Flag):
+    """
+    The ends of the stage's travel that it is currently at. These values match
+    the bits the protocol uses.
+    """
+
+    NONE = 0
+    """
+    Not at any limit.
+    """
+
+    LEFT = 0x01
+    """
+    At the left end of the x axis.
+    """
+
+    RIGHT = 0x02
+    """
+    At the right end of the x axis.
+    """
+
+    UP = 0x04
+    """
+    At the upper end of the y axis.
+    """
+
+    DOWN = 0x08
+    """
+    At the lower end of the y axis.
+    """
+
+
+class MoveEndReason(Enum):
+    """
+    Why a move or jog ended. These values match the codes the protocol uses.
+    """
+
+    STOPPED = 0
+    """
+    Stopped on request, such as by `ArduinoBackend.stop_motor`.
+    """
+
+    COMPLETED = 1
+    """
+    A move took all of its requested steps, even if the last one reached a
+    limit. Never reported for a jog.
+    """
+
+    LIMIT = 2
+    """
+    Stopped early at the end of the stage's travel.
+    """
+
+    TIMEOUT = 3
+    """
+    Stopped by the arduino because it had not heard from the host for too long.
     """
 
 
@@ -112,6 +171,11 @@ class FailReason(Enum):
     connection was established.
     """
 
+    LIMIT = enum.auto()
+    """
+    The movement headed into a limit that the stage was already at.
+    """
+
     LOST = enum.auto()
     """
     The outcome is unknown: the connection dropped, the arduino reset, or its
@@ -155,9 +219,9 @@ class MoveEnded:
     are only comparable between events with the same boot id.
     """
 
-    completed: bool
+    end_reason: MoveEndReason
     """
-    Whether the move ran its full length. Always `False` for a jog.
+    Why the movement ended.
     """
 
     t_start: int
@@ -168,8 +232,8 @@ class MoveEnded:
 
     t_end: int
     """
-    Device time in milliseconds at which the final step was taken, or at which
-    the movement was stopped.
+    Device time in milliseconds at which the final step was taken, the movement
+    was stopped, or a limit was detected.
     """
 
     host_t_start: float
@@ -201,6 +265,11 @@ class MoveEnded:
     ydir: YDirection
     """
     Commanded vertical direction, or `YDirection.NONE`.
+    """
+
+    limits: StageLimit
+    """
+    The limits the stage was at after the movement.
     """
 
     position: tuple[int, int]
@@ -344,6 +413,17 @@ class ArduinoBackend(ABC):
         """
         return self._default_position
 
+    @cached_property
+    def _default_limits(self) -> axon.Atom[StageLimit | None]:
+        return axon.Atom[StageLimit | None](None)
+
+    def limits(self) -> axon.Atom[StageLimit | None]:
+        """
+        The limits the stage is currently at, or `None` if unknown. The default
+        is always `None`.
+        """
+        return self._default_limits
+
     #
     # emit events
     #
@@ -357,8 +437,8 @@ class ArduinoBackend(ABC):
         Every command id returned by `fire`, `move` or `jog` is reported exactly
         once, as a `MoveEnded`, `FireEnded` or `CommandFailed`. Commands that
         are still outstanding when the connection ends are reported as
-        `FailReason.LOST`. For live progress, use `motor_state`, `laser_state`
-        and `position` instead.
+        `FailReason.LOST`. For live progress, use `motor_state`, `laser_state`,
+        `position` and `limits` instead.
 
         Events are delivered from `update` or `close`, on the thread that called
         it, and never before the issuing method has returned the id. They arrive
@@ -471,7 +551,8 @@ class ArduinoBackend(ABC):
     @abstractmethod
     def jog(self, xdir: XDirection, ydir: YDirection, speed: MoveSpeed) -> int | None:
         """
-        Move continuously until `stop_motor`, `move` or another `jog` is called.
+        Move continuously until `stop_motor`, `move` or another `jog` is called,
+        or the stage reaches a limit.
 
         A jog in progress is replaced, so callers do not have to stop it first.
         A `move` is never interrupted: a jog requested while one is pending or
@@ -482,6 +563,10 @@ class ArduinoBackend(ABC):
 
         When both axes are given, backends that support it move diagonally.
         Backends that do not move in the x direction only and ignore `ydir`.
+
+        Backends that detect limits end the jog with `MoveEndReason.LIMIT` when
+        either axis reaches one, stopping both axes. A jog into a limit the
+        stage is already at is reported as `FailReason.LIMIT`.
 
         :param xdir:
             Horizontal direction, or `XDirection.NONE`.
@@ -523,6 +608,10 @@ class ArduinoBackend(ABC):
         When both axes are given, backends that support it move diagonally, one
         step per axis per pulse. Backends that do not may move one axis after
         the other; the path differs but the final position is the same.
+
+        Backends that detect limits end the move early with `MoveEndReason.LIMIT`
+        when either axis reaches one, stopping both axes. A move into a limit the
+        stage is already at is reported as `FailReason.LIMIT`.
 
         :param xdir:
             Horizontal direction, or `XDirection.NONE`.

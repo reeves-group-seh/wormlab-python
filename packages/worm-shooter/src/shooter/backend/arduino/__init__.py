@@ -12,6 +12,8 @@ from ._base import (
     LaserState,
     MotorState,
     MoveEnded,
+    MoveEndReason,
+    StageLimit,
 )
 from ._mock import MockArduinoBackend
 from ._pyserial import PySerialArduinoBackend
@@ -22,6 +24,7 @@ __all__ = [
     "ConnectionState",
     "LaserState",
     "MotorState",
+    "StageLimit",
     "XDirection",  # re-exported
     "YDirection",  # re-exported
     # events
@@ -30,6 +33,7 @@ __all__ = [
     "FailReason",
     "FireEnded",
     "MoveEnded",
+    "MoveEndReason",
     # abc
     "ArduinoBackend",
     # real
