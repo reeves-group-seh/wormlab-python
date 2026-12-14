@@ -25,7 +25,7 @@ from ._base import (
 )
 
 
-class PySerialArduinoBackend(ArduinoBackend):
+class SerialV1ArduinoBackend(ArduinoBackend):
     """
     Backend for the original float-packet firmware.
 

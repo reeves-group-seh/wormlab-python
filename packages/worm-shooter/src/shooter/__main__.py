@@ -83,7 +83,7 @@ def main() -> None:
     from shooter.backend.arduino import (
         ArduinoBackend,
         MockArduinoBackend,
-        PySerialArduinoBackend,
+        SerialV1ArduinoBackend,
     )
     from shooter.backend.camera import (
         CameraBackend,
@@ -112,7 +112,7 @@ def main() -> None:
     arduino: ArduinoBackend
     match args.arduino_backend:
         case ArduinoBackendArg.PYSERIAL:
-            arduino = PySerialArduinoBackend(
+            arduino = SerialV1ArduinoBackend(
                 baudrate=cfg.SERIAL_BAUDRATE,
                 timeout=cfg.SERIAL_TIMEOUT,
                 sleep_factor=cfg.SERIAL_SLEEP_FACTOR,

@@ -16,7 +16,7 @@ from ._base import (
     StageLimit,
 )
 from ._mock import MockArduinoBackend
-from ._pyserial import PySerialArduinoBackend
+from ._serial_v1 import SerialV1ArduinoBackend
 
 # public api
 __all__ = [
@@ -37,7 +37,7 @@ __all__ = [
     # abc
     "ArduinoBackend",
     # real
-    "PySerialArduinoBackend",
+    "SerialV1ArduinoBackend",
     # mock
     "MockArduinoBackend",
 ]
