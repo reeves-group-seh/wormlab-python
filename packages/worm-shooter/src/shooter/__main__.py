@@ -15,7 +15,8 @@ class Args(Namespace):
 
 
 class ArduinoBackendArg(StrEnum):
-    PYSERIAL = "pyserial"
+    SERIAL_V1 = "serial-v1"
+    SERIAL_V2 = "serial-v2"
     MOCK = "mock"
 
 
@@ -52,7 +53,7 @@ def main() -> None:
     parser.add_argument(
         "--arduino-backend",
         type=ArduinoBackendArg,
-        default=ArduinoBackendArg.PYSERIAL,
+        default=ArduinoBackendArg.SERIAL_V1,
         choices=list(ArduinoBackendArg),
         help="backend for serial communication with the arduino",
         dest="arduino_backend",
@@ -84,6 +85,7 @@ def main() -> None:
         ArduinoBackend,
         MockArduinoBackend,
         SerialV1ArduinoBackend,
+        SerialV2ArduinoBackend,
     )
     from shooter.backend.camera import (
         CameraBackend,
@@ -111,12 +113,14 @@ def main() -> None:
     # create arduino backend
     arduino: ArduinoBackend
     match args.arduino_backend:
-        case ArduinoBackendArg.PYSERIAL:
+        case ArduinoBackendArg.SERIAL_V1:
             arduino = SerialV1ArduinoBackend(
                 baudrate=cfg.SERIAL_BAUDRATE,
                 timeout=cfg.SERIAL_TIMEOUT,
                 sleep_factor=cfg.SERIAL_SLEEP_FACTOR,
             )
+        case ArduinoBackendArg.SERIAL_V2:
+            arduino = SerialV2ArduinoBackend()
         case ArduinoBackendArg.MOCK:
             arduino = MockArduinoBackend()
 

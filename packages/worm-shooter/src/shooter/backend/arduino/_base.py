@@ -176,6 +176,12 @@ class FailReason(Enum):
     The movement headed into a limit that the stage was already at.
     """
 
+    CANCELLED = enum.auto()
+    """
+    The command was withdrawn before it was sent to the arduino, because it was
+    stopped or replaced, or because the connection ended.
+    """
+
     LOST = enum.auto()
     """
     The outcome is unknown: the connection dropped, the arduino reset, or its
@@ -437,8 +443,9 @@ class ArduinoBackend(ABC):
         Every command id returned by `fire`, `move` or `jog` is reported exactly
         once, as a `MoveEnded`, `FireEnded` or `CommandFailed`. Commands that
         are still outstanding when the connection ends are reported as
-        `FailReason.LOST`. For live progress, use `motor_state`, `laser_state`,
-        `position` and `limits` instead.
+        `FailReason.LOST`, or as `FailReason.CANCELLED` if they were never sent.
+        For live progress, use `motor_state`, `laser_state`, `position` and
+        `limits` instead.
 
         Events are delivered from `update` or `close`, on the thread that called
         it, and never before the issuing method has returned the id. They arrive
