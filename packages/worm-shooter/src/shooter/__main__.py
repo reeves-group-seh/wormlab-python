@@ -53,7 +53,7 @@ def main() -> None:
     parser.add_argument(
         "--arduino-backend",
         type=ArduinoBackendArg,
-        default=ArduinoBackendArg.SERIAL_V1,
+        default=ArduinoBackendArg.SERIAL_V2,
         choices=list(ArduinoBackendArg),
         help="backend for serial communication with the arduino",
         dest="arduino_backend",
