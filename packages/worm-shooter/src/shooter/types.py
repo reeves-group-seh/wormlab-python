@@ -45,7 +45,7 @@ class MoveSpeed(Enum):
     SPS_20 = 20
     SPS_50 = 50
     SPS_100 = 100
-    SPS_200 = 200
+    SPS_250 = 250
     SPS_500 = 500
     SPS_1000 = 1000
 
