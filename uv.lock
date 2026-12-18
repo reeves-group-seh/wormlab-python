@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -41,7 +41,7 @@ requires-dist = [
 
 [[package]]
 name = "axon-ui-kit"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/axon-ui-kit" }
 dependencies = [
     { name = "axon-ui" },
@@ -438,7 +438,7 @@ wheels = [
 
 [[package]]
 name = "worm-shooter"
-version = "2.2.1"
+version = "3.0.0"
 source = { editable = "packages/worm-shooter" }
 dependencies = [
     { name = "axon-ui" },
